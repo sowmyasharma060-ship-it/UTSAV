@@ -6,6 +6,7 @@ import httpx
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+import geo_safety
 import gis
 import main
 import simulations
@@ -160,6 +161,63 @@ def test_osm_parser_preserves_real_tags_and_coordinates():
     assert feature["properties"]["name"] == "Mapped School"
     assert feature["properties"]["category"] == "school"
     assert gis._feature_from_osm({"type": "node", "id": 9, "tags": {}}) is None
+
+
+def test_osm_parser_separates_mosques_and_sensitive_religious_sites():
+    mosque = gis._feature_from_osm(
+        {
+            "type": "way",
+            "id": 12,
+            "center": {"lat": 13.92, "lon": 75.56},
+            "tags": {"amenity": "place_of_worship", "religion": "muslim"},
+        }
+    )
+    religious_site = gis._feature_from_osm(
+        {
+            "type": "node",
+            "id": 13,
+            "lat": 13.93,
+            "lon": 75.57,
+            "tags": {"amenity": "place_of_worship", "religion": "hindu"},
+        }
+    )
+
+    assert mosque["properties"]["category"] == "mosque"
+    assert mosque["geometry"] == {"type": "Point", "coordinates": [75.56, 13.92]}
+    assert religious_site["properties"]["category"] == "religious_site"
+
+
+def test_sensitive_zone_check_uses_postgis_100_metre_buffer(monkeypatch):
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def execute(self, query, params):
+            assert "ST_DWithin" in query
+            assert params[1] == 100
+
+            class Result:
+                @staticmethod
+                def fetchall():
+                    return [("osm-node-12", "Mapped Mosque", "mosque", 42.5)]
+
+            return Result()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test")
+    monkeypatch.setattr(
+        geo_safety.psycopg,
+        "connect",
+        lambda *args, **kwargs: FakeConnection(),
+    )
+
+    result = geo_safety.check_sensitive_zones(ROUTE_GEOMETRY)
+
+    assert result["status"] == "alert"
+    assert result["zones"][0]["distance_m"] == 42.5
+    assert "DJ/SOUND MUST BE OFF" in result["message"]
 
 
 def test_live_osm_uses_overpass_and_marks_live_source(monkeypatch):

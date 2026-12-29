@@ -12,13 +12,15 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from redis.exceptions import RedisError
 
+from geo_safety import check_sensitive_zones
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/gis", tags=["gis"])
 
 WEST, SOUTH, EAST, NORTH = 75.52, 13.88, 75.63, 13.98
 OSM_BBOX = (SOUTH, WEST, NORTH, EAST)
-OSM_CACHE_KEY = "gis:shivamogga:osm:v1"
+OSM_CACHE_KEY = "gis:shivamogga:osm:v2"
 OSM_CACHE_TTL = 300
 OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 
@@ -28,9 +30,9 @@ def _overpass_query() -> str:
     bbox = f"{south},{west},{north},{east}"
     return (
         "[out:json][timeout:25];("
-        f'node["amenity"~"^(hospital|school)$"]({bbox});'
-        f'way["amenity"~"^(hospital|school)$"]({bbox});'
-        f'relation["amenity"~"^(hospital|school)$"]({bbox});'
+        f'node["amenity"~"^(hospital|school|mosque|place_of_worship)$"]({bbox});'
+        f'way["amenity"~"^(hospital|school|mosque|place_of_worship)$"]({bbox});'
+        f'relation["amenity"~"^(hospital|school|mosque|place_of_worship)$"]({bbox});'
         f'node["natural"="water"]({bbox});'
         f'way["natural"="water"]({bbox});'
         f'relation["natural"="water"]({bbox});'
@@ -49,8 +51,17 @@ def _feature_from_osm(element: dict) -> dict | None:
     if element_type not in {"node", "way", "relation"} or element_id is None:
         return None
 
-    category = tags.get("amenity")
-    if category not in {"hospital", "school"}:
+    amenity = tags.get("amenity")
+    if amenity in {"hospital", "school"}:
+        category = amenity
+    elif amenity == "mosque" or (
+        amenity == "place_of_worship"
+        and str(tags.get("religion", "")).lower() == "muslim"
+    ):
+        category = "mosque"
+    elif amenity == "place_of_worship":
+        category = "religious_site"
+    else:
         if tags.get("natural") == "water":
             category = "water"
         elif tags.get("waterway") == "river":
@@ -61,7 +72,15 @@ def _feature_from_osm(element: dict) -> dict | None:
     coordinates = element.get("geometry") or []
     if not isinstance(coordinates, list):
         return None
-    if element_type == "node":
+    if category in {"mosque", "religious_site"} and element_type != "node":
+        center = element.get("center") or {}
+        latitude, longitude = center.get("lat"), center.get("lon")
+        geometry = (
+            {"type": "Point", "coordinates": [longitude, latitude]}
+            if _valid_point(longitude, latitude)
+            else None
+        )
+    elif element_type == "node":
         latitude, longitude = element.get("lat"), element.get("lon")
         geometry = (
             {"type": "Point", "coordinates": [longitude, latitude]}
@@ -363,6 +382,7 @@ async def fetch_snapped_route(request: RouteRequest) -> dict:
             "duration_s": duration_s,
             "step_names": step_names,
             "data_source": "osrm",
+            "sensitive_zone_check": check_sensitive_zones(geometry),
         }
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
         logger.warning("Live OSRM route request failed: %s", error)

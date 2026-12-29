@@ -32,11 +32,17 @@ def fetch_osm_features(category: str, amenity: str) -> list[dict]:
         if latitude is None or longitude is None:
             continue
         tags = element.get("tags", {})
+        feature_category = category
+        if (
+            amenity == "place_of_worship"
+            and str(tags.get("religion", "")).lower() == "muslim"
+        ):
+            feature_category = "mosque"
         features.append(
             {
                 "id": f"osm-{element['type']}-{element['id']}",
-                "category": category,
-                "name": tags.get("name") or f"Unnamed {category}",
+                "category": feature_category,
+                "name": tags.get("name") or f"Unnamed {feature_category}",
                 "latitude": latitude,
                 "longitude": longitude,
                 "properties": tags,
@@ -77,12 +83,20 @@ def save_features(features: list[dict]) -> None:
 def main() -> None:
     hospitals = fetch_osm_features("hospital", "hospital")
     police = fetch_osm_features("police_station", "police")
-    save_features(hospitals + police)
+    mosques = fetch_osm_features("mosque", "mosque")
+    religious_sites = fetch_osm_features("religious_site", "place_of_worship")
+    features_by_id = {
+        feature["id"]: feature
+        for feature in hospitals + police + mosques + religious_sites
+    }
+    save_features(list(features_by_id.values()))
     print(
         json.dumps(
             {
                 "hospitals": len(hospitals),
                 "police_stations": len(police),
+                "mosques": len(mosques),
+                "sensitive_religious_sites": len(religious_sites),
                 "synthetic_hazards": 0,
             }
         )
