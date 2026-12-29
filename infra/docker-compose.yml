@@ -43,6 +43,12 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
       MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+      OVERPASS_URL: ${OVERPASS_URL:-https://overpass-api.de/api/interpreter}
+      OSM_CACHE_TTL_SECONDS: ${OSM_CACHE_TTL_SECONDS:-300}
+      OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org/route/v1}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      TRACKING_ADMIN_TOKEN: ${TRACKING_ADMIN_TOKEN:-}
     volumes:
       - ../scripts:/scripts:ro
     ports:
@@ -63,6 +69,8 @@ services:
   web:
     build: ../apps/web
     command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    environment:
+      API_PROXY_TARGET: http://api:8000
     volumes:
       - ../apps/web:/app
       - web_node_modules:/app/node_modules

@@ -10,11 +10,21 @@ from fastapi.responses import JSONResponse
 from psycopg import OperationalError
 from redis.exceptions import RedisError
 
+from gis import router as gis_router
+from simulations import router as simulation_router
+from tracking import router as tracking_router
+from translation import router as translation_router
+
 app = FastAPI(
     title="Shivamogga Event Safety API",
     version="0.1.0",
     description="Local development API for festival operations.",
 )
+
+app.include_router(gis_router)
+app.include_router(simulation_router)
+app.include_router(tracking_router)
+app.include_router(translation_router)
 
 
 def dependencies_ready() -> bool:

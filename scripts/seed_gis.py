@@ -74,44 +74,16 @@ def save_features(features: list[dict]) -> None:
         connection.commit()
 
 
-def seed_demo_hazard() -> None:
-    properties = {
-        "status": "demonstration",
-        "note": "Synthetic sample only; not a verified MESCOM report.",
-    }
-    with psycopg.connect(DATABASE_URL) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO gis_features
-                    (id, category, name, source, geom, properties)
-                VALUES
-                    ('sample-mescom-wire-001', 'wire_hazard',
-                     'Demonstration wire hazard', 'sample',
-                     ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s)
-                ON CONFLICT (id) DO UPDATE SET
-                    properties = EXCLUDED.properties
-                """,
-                (
-                    CITY_LONGITUDE,
-                    CITY_LATITUDE,
-                    Jsonb(properties),
-                ),
-            )
-        connection.commit()
-
-
 def main() -> None:
     hospitals = fetch_osm_features("hospital", "hospital")
     police = fetch_osm_features("police_station", "police")
     save_features(hospitals + police)
-    seed_demo_hazard()
     print(
         json.dumps(
             {
                 "hospitals": len(hospitals),
                 "police_stations": len(police),
-                "demo_hazards": 1,
+                "synthetic_hazards": 0,
             }
         )
     )
