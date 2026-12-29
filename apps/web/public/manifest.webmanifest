@@ -1,0 +1,10 @@
+{
+  "name": "Shivamogga Event Safety",
+  "short_name": "Event Safety",
+  "description": "Local starter for Shivamogga event safety operations.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fa",
+  "theme_color": "#ffffff",
+  "icons": []
+}
