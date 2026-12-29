@@ -12,19 +12,19 @@ platform. Of the requested journey, only these parts have working code so far:
 | --- | --- |
 | 1. Login | Not implemented |
 | 2. Public registration | Not implemented |
-| 3. Pandal registration | Not implemented |
-| 4. Permission management | Not implemented |
-| 5. GIS dashboard | Partial: live OSM map and text alternative; no KGIS jurisdiction layer or pandal status layer |
-| 6. Location verification | Not implemented |
+| 3. Pandal registration | Partial: officer-entered pandal survey and official number; no organiser account or public application |
+| 4. Permission management | Partial: four manually updated department clearances and signed QR; no role-based approval workflow |
+| 5. GIS dashboard | Partial: OSM map with pandals, field spots, force units, incidents, and religious-site checks; no KGIS jurisdiction layer |
+| 6. Location verification | Partial: GPS/photo field-spot reporting; submitted-location comparison and overlap review are not implemented |
 | 7. Procession route planning | Partial: OSRM-snapped two-point route and isolated demo simulation |
-| 8. Immersion management | Not implemented |
+| 8. Immersion management | Partial: immersion-wave summary and procession status; no site capacity/scheduling |
 | 9. Safety inspection | Not implemented |
 | 10. Compliance tracking | Not implemented |
 | 11. Public grievance portal | Not implemented |
-| 12. Incident management | Not implemented |
-| 13. Alerts and notifications | Partial: simulation-only off-route WebSocket alert |
+| 12. Incident management | Partial: SOS, field-spot reports, and nearest manually entered force dispatch; no public grievance intake or officer assignment |
+| 13. Alerts and notifications | Partial: in-process WebSocket alerts for operational events and simulation off-route alerts |
 | 14. Reports and analytics | Not implemented |
-| 15. Administration | Not implemented |
+| 15. Administration | Partial: demo GIS/force entry only; no users, roles, audit-log administration, or jurisdiction editor |
 
 The participant-controlled, no-install location-link flow is implemented as a
 demonstration. Staff can create a private link and share it manually through
@@ -121,6 +121,35 @@ entry remain available. Phone microphone access requires HTTPS; localhost is
 allowed during development.
 The map's text alternative includes route endpoints, distance, named road steps,
 and coordinate samples for non-point features.
+
+## Police field-operations demonstration
+
+The field-operations panel adds pandal surveys and station-scoped numbers
+(`SMG-{STATION_CODE}-{sequence}`), suggested A/B/C sensitivity with officer
+confirmation, land/dispute checks, immersion-wave counts, four department
+clearance lanes, a consolidated NOC QR, GPS/photo unregistered-spot reports,
+snapped procession monitoring, religious-site proximity warnings, the 10 PM
+DJ cutoff monitor, SOS incidents, and manually entered force dispatch. The
+backend uses PostGIS for spatial checks and MinIO for field photos. Automatic
+police jurisdiction assignment is not available because no verified jurisdiction
+boundary dataset is configured; staff must enter the station code.
+
+The category thresholds in this prototype (crowd, past incidents, and mapped
+religious-site proximity) are suggestions only, not verified police policy.
+OSM religious-site data may be incomplete and is not an authoritative quiet-zone
+boundary. Clearances, force locations, and department actions are entered by
+staff; they are not connected to MESCOM, Fire, municipal, or police systems.
+The QR uses HMAC-SHA256 and requires a locally configured `NOC_SIGNING_SECRET`
+of at least 32 characters. It is not an Ed25519 public-key certificate.
+
+These endpoints and the field-operations UI currently have **no authentication
+or role-based authorization**. They are for a local demonstration with
+non-sensitive data only; do not expose them publicly or use them for real
+dispatch or legal approvals. Phone-number/SMS verification is not implemented.
+Knowing a phone number does not grant location access: existing location links
+require explicit participant consent, browser GPS permission, and a manual
+Start action. The simulation endpoints and the operational endpoints are
+separate; operational demo entries are not covered by the simulation reset.
 
 ## Design choices and limits
 

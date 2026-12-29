@@ -253,11 +253,15 @@ def reset_simulation():
         run_rows = connection.execute(
             "DELETE FROM simulation_runs WHERE is_simulation IS TRUE RETURNING id"
         ).fetchall()
+        noise_rows = connection.execute(
+            "DELETE FROM noise_violations WHERE is_simulation IS TRUE RETURNING id"
+        ).fetchall()
         feature_rows = connection.execute(
             "DELETE FROM gis_features WHERE is_simulation IS TRUE RETURNING id"
         ).fetchall()
     return {
         "deleted_simulation_runs": len(run_rows),
+        "deleted_simulation_noise_violations": len(noise_rows),
         "deleted_simulation_reference_features": len(feature_rows),
         "operational_records_changed": 0,
     }

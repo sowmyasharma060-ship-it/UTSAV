@@ -78,11 +78,12 @@ CREATE TABLE IF NOT EXISTS pandals (
     category TEXT NOT NULL CHECK (category IN ('A', 'B', 'C')),
     category_suggested TEXT NOT NULL CHECK (category_suggested IN ('A', 'B', 'C')),
     category_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    category_override_note TEXT NOT NULL DEFAULT '',
     expected_crowd INTEGER NOT NULL CHECK (expected_crowd >= 0),
     past_incidents_count INTEGER NOT NULL DEFAULT 0 CHECK (past_incidents_count >= 0),
     past_fights_notes TEXT NOT NULL DEFAULT '',
     historical_troops_needed INTEGER NOT NULL DEFAULT 0 CHECK (historical_troops_needed >= 0),
-    land_type TEXT NOT NULL CHECK (land_type IN ('Government', 'Public_Road', 'Private')),
+    land_type TEXT NOT NULL CHECK (land_type IN ('Government', 'Public_Road', 'Private', 'Unknown')),
     is_disputed BOOLEAN NOT NULL DEFAULT FALSE,
     landowner_noc_uploaded BOOLEAN NOT NULL DEFAULT FALSE,
     installation_date DATE NOT NULL,
@@ -102,6 +103,16 @@ CREATE TABLE IF NOT EXISTS pandals (
     CHECK (immersion_date >= installation_date),
     CHECK (immersion_day_wave <> 'day_40_50_custom' OR custom_wave_label <> '')
 );
+
+ALTER TABLE pandals
+    ADD COLUMN IF NOT EXISTS category_override_note TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE pandals
+    DROP CONSTRAINT IF EXISTS pandals_land_type_check;
+
+ALTER TABLE pandals
+    ADD CONSTRAINT pandals_land_type_check
+    CHECK (land_type IN ('Government', 'Public_Road', 'Private', 'Unknown'));
 
 CREATE INDEX IF NOT EXISTS pandals_geom_idx ON pandals USING GIST (geom);
 CREATE INDEX IF NOT EXISTS pandals_category_idx ON pandals (category);

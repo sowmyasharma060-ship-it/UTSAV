@@ -1,4 +1,6 @@
+import asyncio
 import os
+from contextlib import asynccontextmanager
 
 import boto3
 import psycopg
@@ -11,17 +13,40 @@ from psycopg import OperationalError
 from redis.exceptions import RedisError
 
 from gis import router as gis_router
+from operations import (
+    emergency_router,
+    noise_cutoff_monitor,
+    procession_router,
+    router as operations_router,
+)
 from simulations import router as simulation_router
 from tracking import router as tracking_router
 from translation import router as translation_router
+
+@asynccontextmanager
+async def lifespan(_app):
+    monitor_task = asyncio.create_task(noise_cutoff_monitor())
+    try:
+        yield
+    finally:
+        monitor_task.cancel()
+        try:
+            await monitor_task
+        except asyncio.CancelledError:
+            pass
+
 
 app = FastAPI(
     title="Shivamogga Event Safety API",
     version="0.1.0",
     description="Local development API for festival operations.",
+    lifespan=lifespan,
 )
 
 app.include_router(gis_router)
+app.include_router(operations_router)
+app.include_router(emergency_router)
+app.include_router(procession_router)
 app.include_router(simulation_router)
 app.include_router(tracking_router)
 app.include_router(translation_router)

@@ -4,6 +4,7 @@ import { VoiceAssist } from "./components/VoiceAssist.jsx";
 import { VoiceToText } from "./components/VoiceToText.jsx";
 import { TrackingAdmin } from "./components/TrackingAdmin.jsx";
 import { TrackingPage } from "./components/TrackingPage.jsx";
+import { FieldOperationsPanel } from "./components/FieldOperationsPanel.jsx";
 import { apiFetch } from "./lib/api.js";
 
 const SERVICE_AREA = {
@@ -136,7 +137,13 @@ const UI_COPY = {
     showMore: (shown, total) => `Show more places (${shown} of ${total})`,
     attribution: "Map tiles and mapped features: © OpenStreetMap contributors.",
     footer:
-      "Development simulation only. Live incident reporting and officer workflows are not enabled.",
+      "Local demo only. Field reports, SOS, and force assignments are prototypes; this system is not authenticated for live dispatch.",
+    sensitiveZoneAlert:
+      "ENTERING SENSITIVE RELIGIOUS ZONE — DJ/SOUND MUST BE OFF",
+    sensitiveZoneUnavailable:
+      "Sensitive-religious GIS data is unavailable. An officer must manually verify this route.",
+    sensitiveZoneClear:
+      "No mapped sensitive religious site is within 100 m of this route; OpenStreetMap coverage is not exhaustive.",
     exploreApi: "Explore the API",
     offRouteAlert: (distance, threshold) =>
       `Off-route alert: simulated GPS point is ${distance} metres from the route, beyond the ${threshold} metre limit.`,
@@ -263,7 +270,13 @@ const UI_COPY = {
     showMore: (shown, total) => `ಇನ್ನಷ್ಟು ಸ್ಥಳ ತೋರಿಸಿ (${shown} / ${total})`,
     attribution: "ನಕ್ಷೆ ಮತ್ತು ಸ್ಥಳಗಳ ಮಾಹಿತಿ: © OpenStreetMap ಕೊಡುಗೆದಾರರು.",
     footer:
-      "ಅಭಿವೃದ್ಧಿ ಸಿಮ್ಯುಲೇಶನ್ ಮಾತ್ರ. ನೇರ ಘಟನೆ ವರದಿ ಮತ್ತು ಅಧಿಕಾರಿ ಕಾರ್ಯಪ್ರವಾಹ ಸಕ್ರಿಯವಾಗಿಲ್ಲ.",
+      "ಸ್ಥಳೀಯ ಡೆಮೊ ಮಾತ್ರ. ಕ್ಷೇತ್ರ ವರದಿ, SOS ಮತ್ತು ಪಡೆ ನಿಯೋಜನೆ ಮಾದರಿ ಕಾರ್ಯಪ್ರವಾಹಗಳು; ನೇರ ನಿಯೋಜನೆಗೆ ದೃಢೀಕೃತ ವ್ಯವಸ್ಥೆಯಲ್ಲ.",
+    sensitiveZoneAlert:
+      "ಸಂವೇದನಾಶೀಲ ಧಾರ್ಮಿಕ ವಲಯ ಪ್ರವೇಶ — DJ/ಧ್ವನಿ ನಿಲ್ಲಿಸಿ",
+    sensitiveZoneUnavailable:
+      "ಸಂವೇದನಾಶೀಲ ಧಾರ್ಮಿಕ GIS ಮಾಹಿತಿ ಲಭ್ಯವಿಲ್ಲ. ಅಧಿಕಾರಿಯು ಮಾರ್ಗವನ್ನು ಕೈಯಾರೆ ಪರಿಶೀಲಿಸಬೇಕು.",
+    sensitiveZoneClear:
+      "ಈ ಮಾರ್ಗದ 100 ಮೀಟರ್ ಒಳಗೆ ಮ್ಯಾಪ್ ಮಾಡಿದ ಧಾರ್ಮಿಕ ಸ್ಥಳ ಕಂಡಿಲ್ಲ; OpenStreetMap ಮಾಹಿತಿ ಸಂಪೂರ್ಣವಲ್ಲ.",
     exploreApi: "API ನೋಡಿ",
     offRouteAlert: (distance, threshold) =>
       `ಮಾರ್ಗ ತಪ್ಪಿದ ಎಚ್ಚರಿಕೆ: ಕೃತಕ GPS ಸ್ಥಳ ಮಾರ್ಗದಿಂದ ${distance} ಮೀಟರ್ ದೂರದಲ್ಲಿದೆ; ಮಿತಿ ${threshold} ಮೀಟರ್.`,
@@ -861,6 +874,22 @@ function App() {
               </p>
             </div>
           )}
+          {route?.sensitive_zone_check && (
+            <p
+              className={
+                route.sensitive_zone_check.status === "alert"
+                  ? "field-zone-alert"
+                  : "field-zone-note"
+              }
+              role={route.sensitive_zone_check.status === "alert" ? "alert" : undefined}
+            >
+              {route.sensitive_zone_check.status === "alert"
+                ? copy.sensitiveZoneAlert
+                : route.sensitive_zone_check.status === "unavailable"
+                  ? copy.sensitiveZoneUnavailable
+                  : copy.sensitiveZoneClear}
+            </p>
+          )}
           <ul className="map-legend" aria-label={copy.mapLegend}>
             <li><span className="legend-symbol start-marker" aria-hidden="true">A</span>{copy.legendStart}</li>
             <li><span className="legend-symbol end-marker" aria-hidden="true">B</span>{copy.legendDestination}</li>
@@ -1085,6 +1114,8 @@ function App() {
             {simulationAlert && <p className="alert-message">{simulationAlert}</p>}
           </section>
         )}
+
+        <FieldOperationsPanel language={language} route={route} />
 
         {error && (
           <div className="error-message">

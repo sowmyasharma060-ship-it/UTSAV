@@ -467,6 +467,9 @@ def test_reset_deletes_only_rows_marked_as_simulation(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["operational_records_changed"] == 0
-    assert len(statements) == 2
+    assert len(statements) == 3
     assert all("WHERE is_simulation IS TRUE" in query for query in statements)
-    assert all("applications" not in query and "incidents" not in query for query in statements)
+    assert all(
+        "applications" not in query and "incidents" not in query
+        for query in statements
+    )

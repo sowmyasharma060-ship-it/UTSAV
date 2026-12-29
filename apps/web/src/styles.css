@@ -737,6 +737,241 @@ button:disabled {
   background: #e2e8f0;
 }
 
+.sensitive-marker,
+.incident-marker {
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.pandal-marker {
+  border-radius: 0.25rem;
+  background: #ffedd5;
+}
+
+.force-marker {
+  border-radius: 50%;
+  background: #dbeafe;
+}
+
+.procession-marker {
+  border-radius: 50%;
+  background: #f3e8ff;
+}
+
+.field-operations > section {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #c9d5df;
+}
+
+.field-operations h3 {
+  margin-bottom: 0.9rem;
+  color: #102a43;
+}
+
+.field-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.field-form-grid > label,
+.clearance-grid > label,
+.sos-panel > label {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  color: #183047;
+  font-weight: 650;
+}
+
+.field-form-grid textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.field-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.field-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0.65rem 0;
+  font-weight: 600;
+}
+
+.field-checkbox input {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 1.25rem;
+  margin: 0.15rem 0 0;
+}
+
+.classification-box,
+.immersion-summary,
+.sos-panel {
+  padding: 1rem;
+  border: 1px solid #9ab5c7;
+  border-radius: 0.45rem;
+  background: #f4f7fa;
+}
+
+.field-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 2rem;
+}
+
+.field-kpis > div {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem;
+  border: 1px solid #9ab5c7;
+  border-radius: 0.45rem;
+  background: #ffffff;
+}
+
+.field-kpis strong {
+  color: #123957;
+  font-size: 1.5rem;
+}
+
+.field-map-key {
+  margin: 0.8rem 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #9ab5c7;
+  border-radius: 0.4rem;
+  background: #f4f7fa;
+}
+
+.field-map-key h4 {
+  margin: 0 0 0.4rem;
+}
+
+.field-map-key ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.field-record-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.field-record {
+  padding: 1rem;
+  border: 1px solid #9ab5c7;
+  border-radius: 0.45rem;
+  background: #ffffff;
+}
+
+.field-record h4 {
+  margin: 0 0 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.disputed-record,
+.critical-record {
+  border: 2px solid #b91c1c;
+  background: #fff1f0;
+}
+
+.disputed-text {
+  color: #7f1d1d;
+  font-weight: 800;
+}
+
+.clearance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.permission-certificate {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #52697b;
+  background: #ffffff;
+}
+
+.field-zone-alert,
+.field-live-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 3px solid #991b1b;
+  border-radius: 0.4rem;
+  background: #fff1f0;
+  color: #681c18;
+  font-weight: 800;
+}
+
+.field-live-alert {
+  animation: field-alert-emphasis 1.2s ease-in-out infinite alternate;
+}
+
+.field-zone-note {
+  margin: 1rem 0;
+  padding: 0.85rem;
+  border-left: 4px solid #825600;
+  background: #fffaf0;
+}
+
+@keyframes field-alert-emphasis {
+  from { box-shadow: 0 0 0 0 rgb(153 27 27 / 12%); }
+  to { box-shadow: 0 0 0 0.4rem rgb(153 27 27 / 24%); }
+}
+
+.sos-button,
+.sos-floating-button {
+  border: 2px solid #7f1d1d;
+  background: #b91c1c;
+  color: #ffffff;
+  font-weight: 850;
+}
+
+.sos-button:hover:not(:disabled),
+.sos-floating-button:hover:not(:disabled) {
+  background: #7f1d1d;
+}
+
+.sos-floating-button {
+  position: fixed;
+  z-index: 1200;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  max-width: min(22rem, calc(100vw - 2rem));
+  min-height: 3.5rem;
+  box-shadow: 0 0.2rem 0.9rem rgb(0 0 0 / 25%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field-live-alert {
+    animation: none;
+  }
+}
+
 .map-data-list {
   margin: 1rem 0;
   border: 1px solid #c9d5df;
@@ -1023,7 +1258,8 @@ nav a:focus-visible {
   .content-section,
   .voice-panel,
   .simulation-panel,
-  .tracking-admin {
+  .tracking-admin,
+  .field-operations {
     padding: 1rem;
   }
 

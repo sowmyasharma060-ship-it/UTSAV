@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import L from "leaflet";
 import { GeoJSON, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
@@ -9,6 +9,14 @@ const categoryStyles = {
   school: { color: "#713f12", fillColor: "#facc15" },
   water: { color: "#164e63", fillColor: "#67e8f9" },
   river: { color: "#164e63", fillColor: "#67e8f9" },
+  mosque: { color: "#7f1d1d", fillColor: "#fecaca" },
+  religious_site: { color: "#7f1d1d", fillColor: "#fed7aa" },
+  sensitive_zone_buffer: { color: "#b91c1c", fillColor: "#fca5a5" },
+  pandal: { color: "#7c2d12", fillColor: "#fdba74" },
+  unregistered_field_spot: { color: "#991b1b", fillColor: "#f87171" },
+  police_force: { color: "#1d4ed8", fillColor: "#93c5fd" },
+  incident: { color: "#991b1b", fillColor: "#fca5a5" },
+  live_procession: { color: "#6b21a8", fillColor: "#d8b4fe" },
 };
 
 const markerSymbols = {
@@ -16,6 +24,44 @@ const markerSymbols = {
   school: { label: "S", className: "school-marker" },
   water: { label: "W", className: "water-marker" },
   river: { label: "R", className: "river-marker" },
+  mosque: { label: "M", className: "sensitive-marker" },
+  religious_site: { label: "R", className: "sensitive-marker" },
+  pandal: { label: "P", className: "pandal-marker" },
+  unregistered_field_spot: { label: "!", className: "incident-marker" },
+  police_force: { label: "F", className: "force-marker" },
+  incident: { label: "!", className: "incident-marker" },
+  live_procession: { label: ">", className: "procession-marker" },
+};
+
+const featureLabels = {
+  en: {
+    hospital: "Hospital",
+    school: "School",
+    water: "Water body",
+    river: "River",
+    mosque: "Mosque",
+    religious_site: "Sensitive religious site",
+    sensitive_zone_buffer: "Sensitive religious-site buffer",
+    pandal: "Pandal",
+    unregistered_field_spot: "Unregistered field spot",
+    police_force: "Police force unit",
+    incident: "Incident",
+    live_procession: "Active procession",
+  },
+  kn: {
+    hospital: "ಆಸ್ಪತ್ರೆ",
+    school: "ಶಾಲೆ",
+    water: "ಜಲಮೂಲ",
+    river: "ನದಿ",
+    mosque: "ಮಸೀದಿ",
+    religious_site: "ಸಂವೇದನಾಶೀಲ ಧಾರ್ಮಿಕ ಸ್ಥಳ",
+    sensitive_zone_buffer: "ಸಂವೇದನಾಶೀಲ ಧಾರ್ಮಿಕ ಸ್ಥಳದ ವ್ಯಾಪ್ತಿ",
+    pandal: "ಪಂಡಾಲ್",
+    unregistered_field_spot: "ನೋಂದಣಿಯಿಲ್ಲದ ಕ್ಷೇತ್ರ ಸ್ಥಳ",
+    police_force: "ಪೊಲೀಸ್ ಪಡೆ ಘಟಕ",
+    incident: "ಘಟನೆ",
+    live_procession: "ಸಕ್ರಿಯ ಮೆರವಣಿಗೆ",
+  },
 };
 
 function textIcon(label, className) {
@@ -71,17 +117,70 @@ function featureStyle(feature) {
   };
 }
 
-function pointToLayer(feature, latlng) {
+function pointToLayer(feature, latlng, language) {
   const category = feature?.properties?.category;
-  const symbol = markerSymbols[category] || {
-    label: "?",
-    className: "other-marker",
-  };
+  const symbol =
+    category === "police_force"
+      ? {
+          label: feature.properties?.force_type?.[0] || "F",
+          className: "force-marker",
+        }
+      : markerSymbols[category] || {
+          label: "?",
+          className: "other-marker",
+        };
+  const categoryLabel = featureLabels[language]?.[category] || "Mapped feature";
+  const accessibleName = [
+    categoryLabel,
+    feature.properties?.force_type,
+    feature.properties?.official_number,
+    feature.properties?.name,
+    feature.properties?.status,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const markerName = accessibleName || `${categoryLabel} ${feature.id || ""}`.trim();
   return L.marker(latlng, {
     icon: textIcon(symbol.label, symbol.className),
-    keyboard: false,
-    interactive: false,
+    title: markerName,
+    alt: markerName,
+    keyboard: true,
+    interactive: true,
   });
+}
+
+function bindFeatureDescription(feature, layer, language) {
+  const properties = feature?.properties || {};
+  const categoryLabel = featureLabels[language]?.[properties.category] || "Mapped feature";
+  const content = document.createElement("div");
+  const title = document.createElement("strong");
+  title.textContent = properties.official_number || properties.name || categoryLabel;
+  content.appendChild(title);
+  if (properties.name && properties.name !== title.textContent) {
+    const name = document.createElement("div");
+    name.textContent = properties.name;
+    content.appendChild(name);
+  }
+  const details = [
+    categoryLabel,
+    properties.sensitivity ? `Category ${properties.sensitivity}` : "",
+    properties.force_type || "",
+    properties.severity || "",
+    properties.status || "",
+    properties.radius_m
+      ? language === "kn"
+        ? `${properties.radius_m} ಮೀ ಸಂವೇದನಾಶೀಲ ವಲಯದ ವ್ಯಾಪ್ತಿ`
+        : `${properties.radius_m} m sensitive-zone buffer`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (details) {
+    const detailText = document.createElement("div");
+    detailText.textContent = details;
+    content.appendChild(detailText);
+  }
+  layer.bindPopup(content);
 }
 
 function coordinateText(point, label, language) {
@@ -108,8 +207,21 @@ function routeDescription(route, start, end, language) {
 }
 
 export function MapPanel({ features, route, start, end, onChooseLocation, language }) {
+  const mapId = useId();
+  const instructionsId = `${mapId}-map-instructions`;
+  const routeDescriptionId = `${mapId}-map-route-description`;
   const featureCollection = useMemo(
     () => ({ type: "FeatureCollection", features: features || [] }),
+    [features],
+  );
+  const featureKey = useMemo(
+    () =>
+      (features || [])
+        .map(
+          (feature) =>
+            `${feature.id}:${JSON.stringify(feature.geometry?.coordinates)}:${JSON.stringify(feature.properties)}`,
+        )
+        .join("|"),
     [features],
   );
 
@@ -129,7 +241,7 @@ export function MapPanel({ features, route, start, end, onChooseLocation, langua
             ? "ಶಿವಮೊಗ್ಗದ ಓಪನ್‌ಸ್ಟ್ರೀಟ್‌ಮ್ಯಾಪ್"
             : "OpenStreetMap of Shivamogga and nearby places"
         }
-        aria-describedby="map-instructions map-route-description"
+        aria-describedby={`${instructionsId} ${routeDescriptionId}`}
         className="map-canvas"
       >
         <ZoomControls language={language} />
@@ -141,10 +253,11 @@ export function MapPanel({ features, route, start, end, onChooseLocation, langua
         <MapClickHandler onChooseLocation={onChooseLocation} />
         {features?.length > 0 && (
           <GeoJSON
-            key={`osm-${features.length}-${features[0]?.id || "features"}`}
+            key={`features-${featureKey}`}
             data={featureCollection}
             style={featureStyle}
-            pointToLayer={pointToLayer}
+            pointToLayer={(feature, latlng) => pointToLayer(feature, latlng, language)}
+            onEachFeature={(feature, layer) => bindFeatureDescription(feature, layer, language)}
           />
         )}
         {route?.geometry && (
@@ -179,12 +292,12 @@ export function MapPanel({ features, route, start, end, onChooseLocation, langua
           />
         )}
       </MapContainer>
-      <p id="map-instructions" className="map-instructions">
+      <p id={instructionsId} className="map-instructions">
         {language === "kn"
           ? "ನಕ್ಷೆಯನ್ನು ನೋಡಲು ಕೀಬೋರ್ಡ್ ನಿಯಂತ್ರಣಗಳನ್ನು ಬಳಸಿ. ಸ್ಥಳ ಆಯ್ಕೆ ಮಾಡಲು ಕೆಳಗಿನ ಆರಂಭ ಅಥವಾ ಗಮ್ಯಸ್ಥಾನ ಬಟನ್ ಒತ್ತಿ ನಕ್ಷೆಯನ್ನು ಕ್ಲಿಕ್ ಮಾಡಿ; ಅಥವಾ ಅಕ್ಷಾಂಶ ಮತ್ತು ರೇಖಾಂಶವನ್ನು ನಮೂದಿಸಿ."
           : "Use the map controls to explore. To set a route location, choose “Select start on map” or “Select destination on map,” then click the map. You can also enter coordinates in the labelled fields below."}
       </p>
-      <p id="map-route-description" className="map-instructions">
+      <p id={routeDescriptionId} className="map-instructions">
         {routeDescription(route, start, end, language)}
       </p>
     </div>
