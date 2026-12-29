@@ -203,6 +203,11 @@ separate; operational demo entries are not covered by the simulation reset.
 | `redis` | Short-lived GIS cache and participant tracking state | Internal to Compose |
 | `minio` | S3-compatible object storage (not yet used by this flow) | <http://localhost:9001> |
 
+Compose uses Chainguard's packaged MinIO image because the previous
+`quay.io/minio/minio` reference returned HTTP 401 during anonymous pulls. The
+S3 endpoint, credentials, data volume, and console configuration remain the
+same.
+
 Credentials in `.env.example` are for local development only. Replace them
 before exposing any service outside your machine.
 
