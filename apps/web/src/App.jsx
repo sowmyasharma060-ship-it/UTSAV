@@ -1,3 +1,5 @@
+import React from "react";
+
 const modules = [
   {
     title: "Incident response",
@@ -23,7 +25,7 @@ function App() {
         Skip to main content
       </a>
       <header className="site-header">
-        <a className="brand" href="/" aria-label="Shivamogga Event Safety home">
+        <a className="brand" href="/">
           <span className="brand-mark" aria-hidden="true">
             SE
           </span>
