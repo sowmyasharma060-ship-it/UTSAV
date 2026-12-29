@@ -1,219 +1,205 @@
-# Shivamogga Event Safety Platform
+# UTSAV (ಉತ್ಸವ) — Shivamogga District Police Ganapathi Festival Platform
 
-Local development demonstration for event-route planning with FastAPI, PostGIS,
-Redis, React/Leaflet, and Nginx.
+An integrated, real-time GIS and operations platform built for **Shivamogga District Police** to manage the full Ganapathi festival lifecycle — from pandal registration, multi-department permissions, and sensitive-zone route planning to live procession GPS tracking, geo-tagged photo check-ins, public grievances, and post-festival reporting.
 
-## Workflow coverage
+> Built for **PS-03: Ganapathi Pandal Geotagging and Safety Platform** (Code for the District Hackathon, Shivamogga).
 
-This is the GIS/voice foundation, not the complete 15-screen operational
-platform. Of the requested journey, only these parts have working code so far:
+---
 
-| Flow | Current status |
-| --- | --- |
-| 1. Login | Not implemented |
-| 2. Public registration | Not implemented |
-| 3. Pandal registration | Partial: officer-entered pandal survey and official number; no organiser account or public application |
-| 4. Permission management | Partial: four manually updated department clearances and signed QR; no role-based approval workflow |
-| 5. GIS dashboard | Partial: OSM map with pandals, field spots, force units, incidents, and religious-site checks; no KGIS jurisdiction layer |
-| 6. Location verification | Partial: GPS/photo field-spot reporting; submitted-location comparison and overlap review are not implemented |
-| 7. Procession route planning | Partial: OSRM-snapped two-point route and isolated demo simulation |
-| 8. Immersion management | Partial: immersion-wave summary and procession status; no site capacity/scheduling |
-| 9. Safety inspection | Not implemented |
-| 10. Compliance tracking | Not implemented |
-| 11. Public grievance portal | Not implemented |
-| 12. Incident management | Partial: SOS, field-spot reports, and nearest manually entered force dispatch; no public grievance intake or officer assignment |
-| 13. Alerts and notifications | Partial: in-process WebSocket alerts for operational events and simulation off-route alerts |
-| 14. Reports and analytics | Not implemented |
-| 15. Administration | Partial: demo GIS/force entry only; no users, roles, audit-log administration, or jurisdiction editor |
+## Quick Start (One Click)
 
-The participant-controlled, no-install location-link flow is implemented as a
-demonstration. Staff can create a private link and share it manually through
-WhatsApp or another channel. It does not send SMS, store phone numbers, or
-track a person just because their phone number is known. The participant must
-open the link, agree to sharing, grant browser location permission, and tap
-Start; they can stop sharing at any time.
+**Prerequisite:** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
-## Start the stack
-
-Requirements: Docker Desktop with Compose v2.
-
-```powershell
-Copy-Item .env.example .env
-docker compose -f infra/docker-compose.yml up --build -d
-```
-
-Open <http://localhost> for the map, <http://localhost:8000/docs> for the API
-documentation, and <http://localhost:9001> for the MinIO console. Existing
-Postgres volumes need the updated initialization SQL applied once:
-
-```powershell
-docker compose -f infra/docker-compose.yml exec -T db psql -U festival -d festival_ops -f /docker-entrypoint-initdb.d/001-init.sql
-```
-
-Seed mapped hospitals and police facilities:
-
-```powershell
-docker compose -f infra/docker-compose.yml exec -e PYTHONPATH=/app api python /scripts/seed_gis.py
-```
-
-The seeder and live GIS endpoint use OpenStreetMap/Overpass. Data is ©
-OpenStreetMap contributors and available under the Open Database License; keep
-the attribution visible. No synthetic hazard or venue is inserted by the
-seeder.
-
-## Live GIS and simulation API
-
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /api/gis/live-osm` | Query real Shivamogga hospitals, schools, water bodies and rivers from Overpass; return an explicitly labelled Redis or seeded-OSM cache when the provider is unavailable. |
-| `POST /api/gis/snap-route` | Request a street-snapped driving route from OSRM. |
-| `POST /api/simulation/runs` | Fetch a real OSRM route and OSM features, save an isolated simulation record, and use PostGIS to measure nearby mapped places and verified MESCOM hazards. |
-| `POST /api/simulation/runs/{id}/pings` | Save a test GPS ping in the simulation table and calculate its distance from the PostGIS route. More than 50 m triggers a WebSocket alert. |
-| `WS /api/simulation/runs/{id}/events` | Receive off-route simulation alerts. |
-| `POST /api/simulation/reset` | Remove only records marked `is_simulation = true`; it does not delete live or cached OSM data. |
-| `POST /api/translation/translate` | Translate a reviewed, user-submitted transcript into English or Kannada using the server-side Gemini API key. |
-| `POST /api/tracking/sessions` | Create a short-lived participant link; requires the demo tracking administrator key. |
-| `GET /api/tracking/sessions` | List unexpired links and their latest non-expired location; requires the demo key. |
-| `/api/tracking/participant/*` | Read a link's event, explicitly start sharing, update current location, and stop sharing using the private link token. |
-| `DELETE /api/tracking/sessions/{id}` | Revoke a link and delete its current location; requires the demo key. |
-
-### Participant location sharing (demonstration only)
-
-1. Generate a new administrator key locally with
-   `python -c "import secrets; print(secrets.token_urlsafe(32))"` and set it as
-   `TRACKING_ADMIN_TOKEN` in `.env` (do not put it in chat or commit it).
-   Recreate the API service after changing the value with
-   `docker compose -f infra/docker-compose.yml up -d --force-recreate api`.
-2. Open **Organizer live-tracking links** in the web app, enter that key, and
-   create an event link with a 1–24 hour lifetime. The key stays in page memory;
-   it is not saved in browser storage or included in the participant link.
-3. Copy the private URL or use its WhatsApp share button to send it directly
-   to the organizer. Anyone who obtains the URL can use it, so do not post or
-   forward it publicly.
-4. The participant opens the link on their phone, selects their language,
-   checks the consent box, grants browser GPS permission, and taps **Start**.
-   The page provides a visible **Stop sharing** control. Phone browsers require
-   HTTPS outside localhost. Screen lock/backgrounding can pause GPS; Wake Lock
-   is best-effort, not a continuity guarantee.
-
-Only the latest point is held in Redis, with a 90-second expiry refreshed by
-updates; no route history is recorded. Stop and staff revocation delete the
-current point. The staff panel refreshes every 10 seconds. Link possession is
-the only authorization in this demo: there is no staff login, role-based
-access, SMS sender, phone-number verification, or abuse throttling. Do not
-expose it publicly or use it for operational dispatch until those controls,
-HTTPS, and an approved privacy/security review are in place.
-
-The browser map also works as a text list. Start and destination can be selected
-on the map or entered in labelled coordinate fields. “Listen to instructions”
-uses browser speech synthesis; microphone commands and pandal-name dictation
-use browser speech recognition in Kannada, English, or Hindi when supported.
-The dictation panel keeps the transcript separate from the form, lets the user
-edit it, optionally sends it to Gemini for translation into the selected app
-language, and requires an explicit apply action before changing the pandal name.
-Replacing an existing name requires confirmation. Speech is always optional:
-microphone use and sending text to Gemini require an unchecked-by-default consent
-checkbox. Browser speech recognition may process audio through the browser's
-speech service; the app does not store recordings. Translation sends the
-reviewed transcript text to Google's Gemini API; without a server-side key,
-transcription and applying the original text still work. Map, keyboard and text
-entry remain available. Phone microphone access requires HTTPS; localhost is
-allowed during development.
-The map's text alternative includes route endpoints, distance, named road steps,
-and coordinate samples for non-point features.
-
-## Police field-operations demonstration
-
-The field-operations panel adds pandal surveys and station-scoped numbers
-(`SMG-{STATION_CODE}-{sequence}`), suggested A/B/C sensitivity with officer
-confirmation, land/dispute checks, immersion-wave counts, four department
-clearance lanes, a consolidated NOC QR, GPS/photo unregistered-spot reports,
-snapped procession monitoring, religious-site proximity warnings, the 10 PM
-DJ cutoff monitor, SOS incidents, and manually entered force dispatch. The
-backend uses PostGIS for spatial checks and MinIO for field photos. Automatic
-police jurisdiction assignment is not available because no verified jurisdiction
-boundary dataset is configured; staff must enter the station code.
-
-The category thresholds in this prototype (crowd, past incidents, and mapped
-religious-site proximity) are suggestions only, not verified police policy.
-OSM religious-site data may be incomplete and is not an authoritative quiet-zone
-boundary. Clearances, force locations, and department actions are entered by
-staff; they are not connected to MESCOM, Fire, municipal, or police systems.
-The QR uses HMAC-SHA256 and requires a locally configured `NOC_SIGNING_SECRET`
-of at least 32 characters. It is not an Ed25519 public-key certificate.
-
-These endpoints and the field-operations UI currently have **no authentication
-or role-based authorization**. They are for a local demonstration with
-non-sensitive data only; do not expose them publicly or use them for real
-dispatch or legal approvals. Phone-number/SMS verification is not implemented.
-Knowing a phone number does not grant location access: existing location links
-require explicit participant consent, browser GPS permission, and a manual
-Start action. The simulation endpoints and the operational endpoints are
-separate; operational demo entries are not covered by the simulation reset.
-
-## Design choices and limits
-
-- **OSRM over openrouteservice:** OSRM makes this demonstration keyless and
-  easy to run; openrouteservice offers more controls but requires a managed API
-  key and introduces quota/secret handling. The public OSRM demo service has
-  usage limits and is not a production SLA.
-- **Overpass plus explicit cache labels:** live place data avoids invented map
-  fixtures; Redis caches a successful response for five minutes, with seeded
-  OSM records as a last-resort fallback. If neither exists, the API returns an
-  error rather than a success-shaped empty map.
-- **PostGIS for proximity checks:** route/feature distances are calculated
-  server-side in metres. The off-route threshold is 50 m. A missing verified
-  hazard dataset produces “unknown/not certified safe,” not a safe result.
-- **Separate simulation ledger:** `simulation_runs` and `simulation_pings`
-  require `is_simulation = true`; reset deletes from those rows only and clears
-  any legacy simulation-only GIS features. Operational records are not modeled
-  in this starter.
-- **Kannada voice support is browser-dependent:** Speech Synthesis and Web
-  Speech Recognition coverage varies by browser/device and language pack. The
-  app requests `kn-IN`, `en-IN`, or `hi-IN`; it does not bundle prerecorded
-  clips or promise offline speech recognition.
-- **Gemini for optional translation:** browser speech recognition provides the
-  original-language transcript; Gemini translates only after the user reviews
-  the transcript and requests translation. The API key stays in the backend
-  environment (`GEMINI_API_KEY`), not frontend code. Add a newly rotated key to
-  the local `.env` file; never commit it. The unauthenticated translation
-  endpoint is for local demonstration only and needs authentication, abuse
-  controls, and an approved data-handling review before public deployment.
-  Browser recognition was chosen over sending microphone audio to a cloud
-  speech model: it keeps this app's AI request limited to the reviewed text,
-  although the browser's own speech provider may process audio. Spoken
-  language is selected manually (Kannada, English, or Hindi); automatic language
-  detection is not implemented.
-- **No KGIS police boundary layer is configured:** the pasted plan did not
-  include a verified Shivamogga police-jurisdiction service URL. The map does
-  not guess one or show fictional boundaries. Add that layer only after the
-  authoritative KSRSAC endpoint and reuse terms are confirmed.
-- **Demo deployment only:** Compose runs one API process; WebSocket alerts are
-  in-process, not cross-worker. There is no user authentication, production
-  authorization, HTTPS termination, or official MESCOM hazard ingestion.
-  Do not expose these endpoints publicly or use them for live dispatch.
-
-## Services
-
-| Service | Purpose | Local address |
+| OS | Start Everything | Stop Everything |
 | --- | --- | --- |
-| `web` + `nginx` | React map and same-origin API/WebSocket proxy | <http://localhost> |
-| `api` | FastAPI GIS and simulation services | <http://localhost:8000/docs> |
-| `db` | PostgreSQL + PostGIS spatial operations | `localhost:5432` |
-| `redis` | Short-lived GIS cache and participant tracking state | Internal to Compose |
-| `minio` | S3-compatible object storage (not yet used by this flow) | <http://localhost:9001> |
+| **macOS** | Double-click **`Start Utsav.command`** | Double-click **`Stop Utsav.command`** |
+| **Windows** | Double-click **`Start-Utsav.bat`** | Double-click **`Stop-Utsav.bat`** |
 
-Compose uses Chainguard's packaged MinIO image because the previous
-`quay.io/minio/minio` reference returned HTTP 401 during anonymous pulls. The
-S3 endpoint, credentials, data volume, and console configuration remain the
-same.
+The start script automatically:
+1. Checks Docker and starts **Docker Desktop** if it is not running yet.
+2. Generates a `.env` file from `.env.example` with fresh random local secrets (only if `.env` does not exist).
+3. Builds and starts the full stack (`PostgreSQL/PostGIS`, `Redis`, `MinIO`, `FastAPI`, `React/Vite`, `Nginx`).
+4. Waits for `http://localhost/api/health` to return `200` and opens **`http://localhost`** in your browser.
 
-Credentials in `.env.example` are for local development only. Replace them
-before exposing any service outside your machine.
+### Manual Start (CLI)
 
-## Run API tests
-
-```powershell
-python -m pip install -r apps/api/requirements.txt
-python -m pytest
+```bash
+cp .env.example .env
+# Fill TRACKING_ADMIN_TOKEN, NOC_SIGNING_SECRET, and AUTH_SESSION_SECRET in .env
+docker compose --env-file .env -f infra/docker-compose.yml up --build -d
 ```
+
+To stop:
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml down
+```
+
+---
+
+## Local URLs & Accounts
+
+| Service | URL |
+| --- | --- |
+| **Web Application** | http://localhost |
+| **FastAPI Docs (Swagger)** | http://localhost:8000/docs |
+| **Health / Ready Probes** | http://localhost/api/health · http://localhost/ready |
+| **MinIO Object Storage Console** | http://localhost:9001 |
+| **Public Scan-the-Pandal QR Report** | http://localhost/#/report?pandal=SMG-KOTE-0001 |
+
+### Local Demo Accounts (Role-Based Access)
+
+| Role | Email | Password | Portal |
+| --- | --- | --- | --- |
+| **Admin (SP Control Room)** | `admin@shivamoggapolice.demo` | `Admin@2026!` | Police Command Center + Administration |
+| **Officer (PSI / Field)** | `officer@shivamoggapolice.demo` | `Officer@2026!` | Police Command Center (no admin settings) |
+| **Organiser (Committee)** | `organiser@ganapathi.demo` | `Organiser@2026!` | Minimal Organiser Portal |
+
+> Authentication uses `scrypt` password hashing and `HttpOnly` HMAC-SHA256 session cookies (`utsav_session`). Protected police endpoints return `401` when unauthenticated and `403` for organisers.
+
+---
+
+## Separated Role Portals
+
+1. **Police Command Center (Admin & Officers)** — Full GIS dashboard, **All Mandals (Live)** dossier, permission reviews, location verification, rapid spot logging, 4D clash simulator, force coverage gaps, inspections, compliance, grievances, incidents, alerts, reports, offline QR verifier, and administration.
+2. **Organiser Portal** — Clean, focused view with only **My Dashboard** and **My Applications & QR**:
+   - Police-approved **procession route map** (with sensitive zones crossed), **immersion time slot**, **A/B/C category**, **police remarks**, and **QR Pass**.
+   - **Live GPS Tracking** (`15 s` heartbeat with explicit consent) + **periodic geo-tagged camera photo check-in pop-ups** (`1 min demo / 5 / 15 / 30 min`).
+3. **Public Portal (No Login Required)** — Explore festival map layers, submit/track citizen grievances (`GRV-YYYY-0001`), verify QR tokens, or scan a pandal's printed complaint QR (`#/report?pandal=ID`).
+
+---
+
+## Features & Innovations
+
+### Core 15-Screen Festival Lifecycle
+| Module / Screen | What Works End-to-End |
+| --- | --- |
+| **Login & Public Registration** | Role-based cookie auth, organiser self-registration, public status tracker by `SMG-STATION-0001` |
+| **Pandal Registration & Docs** | Auto-generated `SMG-{STATION}-{0001}` IDs, GPS pin, overlap detection, private **MinIO** uploads with audit-logged downloads |
+| **Approve / Hold / Reject + Route Package** | `On Hold`, `Request Mod`, `Reject`, and **`Approve & Assign Route`**: auto-computes nearest immersion point, OSRM road-snapped route, red zones crossed, open time slot (with **10:00 PM** cutoff warning), suggested **`A / B / C` class** with reasons, and signed QR certificate |
+| **Post-Approval A / B / C Classification** | Inline officer reclassification (`PATCH /api/platform/pandals/{id}/classify-final`) |
+| **Signed QR Verification & Revocation** | HMAC-SHA256 verification, tamper rejection, and instant revocation |
+| **GIS Map Dashboard** | Pure **Leaflet + OpenStreetMap** locked strictly to the **Shivamogga District boundary** (`maxBoundsViscosity: 1.0`, inverse outside mask), real OSRM turn-by-turn directions, hybrid PostGIS + Nominatim geocoding, toggleable layers (`Pandals`, `Red Zones`, `Road Closures`, `Hotspots`, `Routes`, `Ref Corridors`, `Immersion`, `Incidents`, `Forces`, `OSM Places`) |
+| **All Mandals (Live) Console** | Single Admin/Officer screen listing every mandal with live status, off-route warnings, **`Unlock Map & Show Live Pin`** (when GPS is outside district bounds), green **actual GPS breadcrumb trail**, **Geo-Photos gallery + lightbox**, docs/QR, inspections, and grievances |
+| **Field Location Verification** | PostGIS GPS drift calculation in meters + field photo upload |
+| **Procession & Immersion Management** | Route submission, road restrictions, alternative OSRM route suggestion, route sharing, GeoJSON export, **4 real OSM water-body immersion points** (tagged `unverified` until confirmed), slot capacity management |
+| **Safety Inspection & Compliance** | Electrical/fire/structural/crowd checklists, auto-generated corrective actions, deficiency alerts |
+| **Public Grievance Portal & Incidents** | Zero-login filing, auto tracking IDs (`GRV-YYYY-0001`), Kannada + English keyword classification, station routing, officer assignment |
+| **Alerts & Notifications** | Real-time PostgreSQL-persisted alerts broadcast over **WebSocket** (`/api/operations/events`) |
+| **Reports & Analytics** | KPI summaries, station-wise & wave breakdowns, historical year archiving, printable reports, **CSV exports** |
+| **Administration** | Users & roles, police stations, settings, and append-only `audit_logs` |
+
+### PS-03 & Hackathon Innovations
+- **4D Procession Clash & Time-Scrubber Simulator:** Uses PostGIS `ST_LineInterpolatePoint` every `5 min` to project moving procession markers (`Play/Pause` slider), flags clashes (`≤150 m` at the same timestamp) and post-10 PM overruns, and applies a **1-click staggered start time**.
+- **Smart Force Coverage Gaps:** Cross-references real OSM red zones crossed by routes against `police_forces`, flagging uncovered sensitive zones and recommending the nearest standby unit with estimated drive ETA.
+- **Procession Watchdog & Breadcrumb Trail:** Live volunteer/organiser phone GPS every `15 s` with explicit consent; alerts if **>50 m off-route** or **stopped ≥10 min**.
+- **Geo-Tagged Checkpoint Photo Pop-Ups:** Prompts organisers at configurable intervals to snap a live camera photo stamped with GPS, timestamp, and distance from approved route.
+- **Ambulance Access Check:** Detects real OSM hospitals impacted by a route.
+- **Safe Passage (Height vs Low Wires):** Compares `idol_height_m + trailer_height_m + margin` against mapped `route_hazards` clearance (displays explicit disclaimer that unmapped wires are invisible).
+- **Scan-the-Pandal QR Complaint:** Each pandal gets a printable public complaint QR (`#/report?pandal=ID`) — zero login or address typing.
+- **"Me Too" Complaint Merging & Split:** Automatically merges complaints of the same category within `100 m` and `30 min` into one escalated incident (`report_count`); officers can split incorrectly merged reports.
+- **Explainable Risk Score:** Transparent factor-by-factor score (`crowd`, `past incidents`, `DJ`, `disputed land`, `sensitive zones`) with suggested `A/B/C` class.
+- **Kannada Picture + Voice Assisted Filing Wizard:** One question per screen, icon buttons, `kn-IN` audio read-back & speech input, and **Constable Assisted Mode** logged in `audit_logs`.
+- **10-Second Rapid Spot Log:** Beat-constable capture for sudden/unregistered pandals issuing **`UNREG-{STATION}-{0001}`**, overlap check, nearest red zones, and SHO alert.
+- **Offline-Verifiable Ed25519 QR & Inspection Sync:** RFC 8032 **Ed25519** signing (`UTS1.<payload>.<sig>`), `IndexedDB` public-key + revocation-list cache for zero-network verification via Web Crypto, and offline safety inspection queue with **Sync Now**.
+
+---
+
+## Real Shivamogga GIS & Public-Record Data
+
+No demo pandals or fake alerts are auto-seeded on startup. Real datasets loaded:
+- **191 Sensitive Red Zones (OpenStreetMap):** `58` hospitals, `14` nursing homes, `27` clinics, `21` mosques, `34` religious sites, and `37` schools/colleges (`GET /api/platform/red-zones`). Visual halos are scaled compactly (`26–48 m`) on the map for readability; PostGIS checks use the full quiet/exclusion radii (`75–150 m`).
+- **4 Immersion Water Bodies (OpenStreetMap):** Tunga River (Kote Bank & Bheemana Katte), Mandli water body, and Navule Lake — explicitly tagged `data_source='osm_water'` and `verification_status='unverified'` until field officers verify them.
+- **7 Public-Record Reference Entries (2024–2026):** Compiled from *The Hindu*, *Times of India*, *Sept 2025 Police Traffic Plan*, and *Shivamogga City Corporation* — kept strictly separate from live operational counts (`GET /api/platform/public-records`, toggleable **`Ref Corridors`** layer on map + card in **Reports & Analytics**):
+  - Sep 2025 Hindu Mahasabha Ganapati logged corridor (OSRM road-snapped, **`5,931 m`**)
+  - Sep 2024 core stretch corridor (OSRM road-snapped, **`5,109 m`**)
+  - Sep 2026 Sunni Jamia Masjid checkpoint (`~5:30 pm`)
+  - Sep 2025 road closures (`Kote Road`, `Old Barline Road`), corridor parking ban & bypass diversions
+  - Aug 2025 City Corporation mobile immersion tankers & 200 L HDPE drums (Wards `6, 12, 13, 17, 21–26`, Zone Office-02)
+  - Historical security deployment benchmarks (`Sep 2024: ~3,500 personnel, RAF/QRT/DAR/KSRP, 5 drones, 100 videographers` · `Sep 2026: >3,000 personnel`)
+
+### Seed / Refresh GIS & Public-Record Scripts
+
+```bash
+# Scan real Shivamogga sensitive red zones from OpenStreetMap Overpass
+docker compose --env-file .env -f infra/docker-compose.yml exec -T api python - < scripts/scan_red_zones.py
+
+# Load attributed 2024–2026 Shivamogga public-record corridors & advisories
+docker compose --env-file .env -f infra/docker-compose.yml exec -T api python - < scripts/seed_public_records.py
+```
+
+---
+
+## Architecture & Repository Layout
+
+```text
+UTSAV/
+├── apps/
+│   ├── api/                        # FastAPI modular monolith + PostGIS + MinIO + Redis
+│   │   ├── main.py                 # App entrypoint, lifespan migrations & router mounts
+│   │   ├── auth.py                 # scrypt hashing, HttpOnly cookie sessions, RBAC, audit logs
+│   │   ├── db_bootstrap.py         # Idempotent schema migrations & default stations/users
+│   │   ├── platform_api.py         # Core lifecycle APIs (pandals, docs, apps, inspections, grievances, analytics)
+│   │   ├── approval_workflow.py    # Red zones, Approval Package, On Hold, A/B/C classify, public records
+│   │   ├── command_innovations.py  # Organiser plans, 4D clash sim, force gaps, rapid log, wizard, Ed25519 QR
+│   │   ├── live_tracking_api.py    # GPS breadcrumbs, geo-tagged checkpoint photos, All Mandals dossier
+│   │   ├── innovations_api.py      # Watchdog, Ambulance Check, Scan QR complaint, Me-Too Merge/Split, Safe Passage, Risk Score
+│   │   ├── route_engine.py         # Road restrictions, corridor conflicts, alt routes, sharing, GeoJSON export
+│   │   ├── gis.py                  # OSRM directions, hybrid geocode, Overpass cache, optional TomTom traffic config
+│   │   └── operations.py           # WebSocket hub, clearances, HMAC QR signing, force dispatch, 10 PM monitor
+│   └── web/                        # React 18 + Vite + Leaflet + OpenStreetMap
+│       └── src/
+│           ├── App.jsx             # Role-isolated shell, animated sidebar, WebSocket live sync
+│           ├── platform.css        # Design system + strictly scoped .org-* organiser theme
+│           ├── lib/                # api.js, i18n.js (role nav menus), shivamoggaDistrict.json
+│           └── components/         # MapPanel, PlatformViews, OperationsViews, OrganiserDashboardView,
+│                                   # LiveProcessionTracker, AllMandalsView, ClashSimulatorView,
+│                                   # KannadaWizardView, RapidLogView, OfflineFieldView, ScanReportPage, ...
+├── infra/
+│   ├── docker-compose.yml          # db (PostGIS), redis, minio, api, web, nginx
+│   ├── nginx/                      # Reverse proxy routing / and /api + WebSocket upgrades
+│   └── postgres/init.sql           # Base PostGIS schema
+├── scripts/                        # scan_red_zones.py, seed_gis.py, seed_public_records.py
+├── tests/                          # 103+ automated pytest unit & integration tests
+├── Start Utsav.command             # One-click macOS launcher
+├── Stop Utsav.command              # One-click macOS stopper
+├── Start-Utsav.bat                 # One-click Windows launcher
+└── Stop-Utsav.bat                  # One-click Windows stopper
+```
+
+---
+
+## Configuration (`.env`)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostGIS connection string (`db:5432` inside Docker) |
+| `REDIS_URL` | Yes | Redis cache & pub/sub endpoint |
+| `MINIO_ENDPOINT`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_BUCKET` | Yes | Private object storage for documents, verification & checkpoint photos |
+| `NOC_SIGNING_SECRET`, `AUTH_SESSION_SECRET`, `TRACKING_ADMIN_TOKEN` | Yes | Auto-generated locally by the one-click launchers |
+| `ED25519_PRIVATE_KEY_HEX` | Optional | Explicit Ed25519 seed (defaults to deterministic SHA-256 derivation from `NOC_SIGNING_SECRET`) |
+| `TOMTOM_API_KEY` | Optional | Enables commercial live traffic flow tile overlay |
+| `GEMINI_API_KEY` | Optional | Enables Gemini-assisted Kannada translation |
+| `COOKIE_SECURE` | Optional | Set to `true` when serving over HTTPS/TLS in production |
+
+---
+
+## Running Tests & Frontend Build
+
+```bash
+# Backend pytest suite (runs inside the API Docker image)
+docker run --rm -v "$(pwd):/work" -w /work -e PYTHONPATH=/work/apps/api infra-api python -m pytest -q
+
+# Production frontend bundle check
+docker compose --env-file .env -f infra/docker-compose.yml exec -T web npm run build
+```
+
+---
+
+## Honest Limits & Production Roadmap
+
+This is a working hackathon prototype backed by real PostGIS, MinIO, Redis, WebSockets, OpenStreetMap, and OSRM. Before live police deployment:
+- **Browser GPS:** Web-based live tracking pauses if the organiser locks their phone screen or closes the tab; a native mobile wrapper is recommended for continuous background tracking.
+- **Unmapped hazards & ghats:** OpenStreetMap immersion points are tagged `unverified`, and unmapped overhead wires are invisible to Safe Passage checks (never treated as physically safe without MESCOM/field sign-off).
+- **Optional external services:** Live commercial traffic tiles (`TOMTOM_API_KEY`), SMS/OTP gateway integration, and cloud-hosted HTTPS are required for full field rollout (HTTPS is required by browsers for camera/GPS/mic outside `localhost`).
+- **OpenStreetMap attribution:** Map tiles and GIS features are © OpenStreetMap contributors (ODbL). Do not bulk-download public OSM tiles.
