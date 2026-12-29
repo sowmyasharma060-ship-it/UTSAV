@@ -1,9 +1,22 @@
+import pytest
 from fastapi.testclient import TestClient
 
 import main
 import operations
 
 client = TestClient(main.app)
+
+
+@pytest.fixture(autouse=True)
+def _authenticated_staff():
+    main.app.dependency_overrides[operations._require_staff] = lambda: {
+        "id": "usr-test-officer",
+        "email": "officer@test.demo",
+        "full_name": "Test Officer",
+        "role": "officer",
+    }
+    yield
+    main.app.dependency_overrides.pop(operations._require_staff, None)
 
 
 class FakeResult:

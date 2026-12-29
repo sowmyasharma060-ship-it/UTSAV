@@ -51,6 +51,8 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       TRACKING_ADMIN_TOKEN: ${TRACKING_ADMIN_TOKEN:-}
       NOC_SIGNING_SECRET: ${NOC_SIGNING_SECRET:-}
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
       - ../scripts:/scripts:ro
     ports:

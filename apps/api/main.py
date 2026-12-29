@@ -12,19 +12,34 @@ from fastapi.responses import JSONResponse
 from psycopg import OperationalError
 from redis.exceptions import RedisError
 
+from approval_workflow import router as approval_router
+from auth import router as auth_router
+from command_innovations import router as command_router
+from db_bootstrap import bootstrap_database
+from live_tracking_api import router as live_tracking_router
+from demo_seed import seed_demo_data
 from gis import router as gis_router
+from innovations_api import router as innovations_router
 from operations import (
     emergency_router,
     noise_cutoff_monitor,
     procession_router,
     router as operations_router,
 )
+from platform_api import router as platform_router
+from route_engine import router as route_router
 from simulations import router as simulation_router
 from tracking import router as tracking_router
 from translation import router as translation_router
 
+
 @asynccontextmanager
 async def lifespan(_app):
+    try:
+        bootstrap_database()
+    except Exception:
+        # Allow API tests without a live Postgres instance to start cleanly.
+        pass
     monitor_task = asyncio.create_task(noise_cutoff_monitor())
     try:
         yield
@@ -43,6 +58,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(auth_router)
+app.include_router(platform_router)
+app.include_router(approval_router)
+app.include_router(command_router)
+app.include_router(live_tracking_router)
+app.include_router(route_router)
+app.include_router(innovations_router)
 app.include_router(gis_router)
 app.include_router(operations_router)
 app.include_router(emergency_router)

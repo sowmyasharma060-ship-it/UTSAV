@@ -319,7 +319,101 @@ class RouteRequest(BaseModel):
         return self
 
 
-async def fetch_snapped_route(request: RouteRequest) -> dict:
+def _format_maneuver(step: dict) -> dict | None:
+    maneuver = step.get("maneuver") or {}
+    m_type = str(maneuver.get("type") or "").strip()
+    modifier = str(maneuver.get("modifier") or "").strip()
+    road = str(step.get("name") or "").strip() or str(step.get("ref") or "").strip()
+    distance_m = step.get("distance") or 0
+    duration_s = step.get("duration") or 0
+    loc = maneuver.get("location")
+    if not isinstance(loc, list) or len(loc) < 2:
+        return None
+
+    road_label = f" onto {road}" if road else ""
+    if m_type == "depart":
+        text = f"Start{f' on {road}' if road else ''}"
+    elif m_type == "arrive":
+        text = f"Arrive at {road or 'destination'}"
+    elif m_type in ("roundabout", "rotary"):
+        exit_num = maneuver.get("exit")
+        exit_txt = f" (exit {exit_num})" if exit_num else ""
+        text = f"Enter roundabout{exit_txt}{road_label}"
+    elif m_type == "turn" and modifier:
+        text = f"Turn {modifier}{road_label}"
+    elif m_type == "continue" and modifier:
+        text = f"Continue {modifier}{road_label}"
+    elif m_type == "merge":
+        text = f"Merge {modifier}{road_label}".strip()
+    elif m_type == "fork" and modifier:
+        text = f"Keep {modifier}{road_label}"
+    elif m_type == "new name":
+        text = f"Continue{road_label}" if road else "Continue straight"
+    else:
+        verb = m_type.replace("_", " ").title() or "Continue"
+        text = f"{verb}{f' {modifier}' if modifier else ''}{road_label}".strip()
+
+    return {
+        "instruction": text,
+        "type": m_type,
+        "modifier": modifier,
+        "road_name": road,
+        "distance_m": round(float(distance_m), 1),
+        "duration_s": round(float(duration_s), 1),
+        "lat": float(loc[1]),
+        "lon": float(loc[0]),
+    }
+
+
+def _parse_osrm_route(route: dict, include_steps: bool = True) -> dict | None:
+    if not isinstance(route, dict):
+        return None
+    geometry = route.get("geometry")
+    distance_m = route.get("distance")
+    duration_s = route.get("duration")
+    legs = route.get("legs", [])
+    if (
+        not isinstance(geometry, dict)
+        or geometry.get("type") != "LineString"
+        or len(geometry.get("coordinates", [])) < 2
+        or not isinstance(legs, list)
+        or not isinstance(distance_m, (int, float))
+        or not isinstance(duration_s, (int, float))
+        or not math.isfinite(distance_m)
+        or not math.isfinite(duration_s)
+        or distance_m <= 0
+        or duration_s <= 0
+    ):
+        return None
+
+    step_names = []
+    maneuvers = []
+    for leg in legs:
+        if not isinstance(leg, dict) or not isinstance(leg.get("steps"), list):
+            continue
+        for step in leg["steps"]:
+            if not isinstance(step, dict):
+                continue
+            name = step.get("name")
+            if isinstance(name, str) and name.strip() and name.strip() not in step_names:
+                step_names.append(name.strip())
+            if include_steps:
+                parsed = _format_maneuver(step)
+                if parsed:
+                    maneuvers.append(parsed)
+
+    return {
+        "geometry": geometry,
+        "distance_m": float(distance_m),
+        "duration_s": float(duration_s),
+        "step_names": step_names,
+        "steps": maneuvers,
+        "summary": " → ".join(step_names[:3]) if step_names else "City road corridor",
+        "data_source": "osrm",
+    }
+
+
+async def fetch_route_options(request: RouteRequest, alternatives: bool = True) -> list[dict]:
     coordinates = [request.start, *request.stops, request.end]
     coordinate_path = ";".join(
         f"{point.lon:.6f},{point.lat:.6f}" for point in coordinates
@@ -332,58 +426,31 @@ async def fetch_snapped_route(request: RouteRequest) -> dict:
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as client:
             result = await client.get(
                 route_url,
-                params={"overview": "full", "geometries": "geojson", "steps": "true"},
+                params={
+                    "overview": "full",
+                    "geometries": "geojson",
+                    "steps": "true",
+                    "alternatives": "true" if alternatives and not request.stops else "false",
+                },
                 headers={
                     "Accept": "application/json",
-                    "User-Agent": "ShivamoggaEventSafety/0.1 local-demo",
+                    "User-Agent": "UtsavShivamogga/1.0 real-navigation",
                 },
             )
             result.raise_for_status()
             payload = result.json()
-        if not isinstance(payload, dict):
-            raise ValueError("Routing service returned an invalid response")
-        routes = payload.get("routes")
-        if payload.get("code") != "Ok" or not routes:
+        if not isinstance(payload, dict) or payload.get("code") != "Ok" or not payload.get("routes"):
             raise ValueError("Routing service did not return a drivable route")
-        route = routes[0]
-        if not isinstance(route, dict):
-            raise ValueError("Routing service returned invalid route data")
-        geometry = route.get("geometry")
-        distance_m = route.get("distance")
-        duration_s = route.get("duration")
-        legs = route.get("legs", [])
-        if (
-            not isinstance(geometry, dict)
-            or geometry.get("type") != "LineString"
-            or len(geometry.get("coordinates", [])) < 2
-            or not isinstance(legs, list)
-            or not isinstance(distance_m, (int, float))
-            or not isinstance(duration_s, (int, float))
-            or not math.isfinite(distance_m)
-            or not math.isfinite(duration_s)
-            or distance_m <= 0
-            or duration_s <= 0
-        ):
+        parsed_routes = []
+        for idx, raw_route in enumerate(payload["routes"][:3]):
+            parsed = _parse_osrm_route(raw_route, include_steps=True)
+            if parsed:
+                parsed["id"] = f"route-{idx}"
+                parsed["label"] = "Fastest Route" if idx == 0 else f"Alternative {idx}"
+                parsed_routes.append(parsed)
+        if not parsed_routes:
             raise ValueError("Routing service returned invalid route geometry")
-        step_names = list(
-            dict.fromkeys(
-                step["name"].strip()
-                for leg in legs
-                if isinstance(leg, dict) and isinstance(leg.get("steps", []), list)
-                for step in leg.get("steps", [])
-                if isinstance(step, dict)
-                and isinstance(step.get("name"), str)
-                and step["name"].strip()
-            )
-        )
-        return {
-            "geometry": geometry,
-            "distance_m": distance_m,
-            "duration_s": duration_s,
-            "step_names": step_names,
-            "data_source": "osrm",
-            "sensitive_zone_check": check_sensitive_zones(geometry),
-        }
+        return parsed_routes
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
         logger.warning("Live OSRM route request failed: %s", error)
         raise HTTPException(
@@ -395,6 +462,13 @@ async def fetch_snapped_route(request: RouteRequest) -> dict:
         ) from error
 
 
+async def fetch_snapped_route(request: RouteRequest) -> dict:
+    options = await fetch_route_options(request, alternatives=False)
+    route = options[0]
+    route["sensitive_zone_check"] = check_sensitive_zones(route["geometry"])
+    return route
+
+
 @router.get("/live-osm")
 async def live_osm():
     return await get_live_osm()
@@ -403,3 +477,169 @@ async def live_osm():
 @router.post("/snap-route")
 async def snap_route(request: RouteRequest):
     return await fetch_snapped_route(request)
+
+
+@router.post("/directions")
+async def get_directions(request: RouteRequest):
+    """Return up to 3 real OSRM driving routes with turn-by-turn maneuvers & ETA."""
+    options = await fetch_route_options(request, alternatives=True)
+    for opt in options:
+        opt["sensitive_zone_check"] = check_sensitive_zones(opt["geometry"])
+    return {
+        "routes": options,
+        "provider": "osrm",
+        "traffic_mode": "live_tomtom" if os.environ.get("TOMTOM_API_KEY", "").strip() else "operational_incidents",
+    }
+
+
+@router.get("/geocode")
+async def geocode_place(q: str):
+    """Real place search combining local PostGIS OSM/pandals/ghats + live OpenStreetMap Nominatim."""
+    query = q.strip()
+    if len(query) < 2:
+        return {"results": []}
+
+    results = []
+    seen_keys = set()
+
+    # 1. Instant local PostGIS search (pandals, immersion points, real seeded OSM features)
+    db_url = os.environ.get("DATABASE_URL")
+    if db_url:
+        pattern = f"%{query}%"
+        try:
+            with psycopg.connect(db_url, connect_timeout=2) as conn:
+                for row in conn.execute(
+                    """
+                    SELECT id, official_number || ' · ' || name, address, ST_Y(geom), ST_X(geom), 'pandal'
+                    FROM pandals
+                    WHERE is_simulation IS FALSE AND (name ILIKE %s OR official_number ILIKE %s OR address ILIKE %s)
+                    LIMIT 4
+                    """,
+                    (pattern, pattern, pattern),
+                ).fetchall():
+                    key = (round(row[3], 4), round(row[4], 4))
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        results.append({"id": row[0], "name": row[1], "display_name": row[2] or "Shivamogga Pandal", "lat": row[3], "lon": row[4], "type": row[5]})
+                for row in conn.execute(
+                    """
+                    SELECT id, name, water_body, lat, lon, 'immersion_point'
+                    FROM immersion_points WHERE name ILIKE %s OR water_body ILIKE %s LIMIT 3
+                    """,
+                    (pattern, pattern),
+                ).fetchall():
+                    key = (round(row[3], 4), round(row[4], 4))
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        results.append({"id": row[0], "name": row[1], "display_name": row[2], "lat": row[3], "lon": row[4], "type": row[5]})
+                for row in conn.execute(
+                    """
+                    SELECT id, name, category, ST_Y(geom), ST_X(geom), category
+                    FROM gis_features
+                    WHERE is_simulation IS FALSE AND name ILIKE %s AND name NOT LIKE 'Unnamed%%'
+                    LIMIT 5
+                    """,
+                    (pattern,),
+                ).fetchall():
+                    key = (round(row[3], 4), round(row[4], 4))
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        results.append({"id": row[0], "name": row[1], "display_name": f"{row[2].replace('_', ' ').title()} · Shivamogga", "lat": row[3], "lon": row[4], "type": row[5]})
+        except psycopg.Error:
+            pass
+
+    # 2. Live OpenStreetMap Nominatim search scoped near Shivamogga
+    cache_key = f"gis:geocode:v2:{query.lower()}"
+    cache = _redis_client()
+    nom_items = None
+    if cache is not None:
+        try:
+            cached = cache.get(cache_key)
+            if cached:
+                nom_items = json.loads(cached)
+        except RedisError:
+            pass
+
+    if nom_items is None:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+                resp = await client.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={
+                        "q": query if ("shivamogga" in query.lower() or "shimoga" in query.lower()) else f"{query}, Shivamogga",
+                        "format": "jsonv2",
+                        "limit": 6,
+                        "viewbox": f"{WEST - 0.08},{NORTH + 0.08},{EAST + 0.08},{SOUTH - 0.08}",
+                        "countrycodes": "in",
+                    },
+                    headers={
+                        "Accept": "application/json",
+                        "User-Agent": "UtsavShivamogga/1.0 (civic-event-navigation)",
+                    },
+                )
+                resp.raise_for_status()
+                raw = resp.json()
+            nom_items = []
+            for item in raw if isinstance(raw, list) else []:
+                try:
+                    lat = float(item["lat"])
+                    lon = float(item["lon"])
+                except (KeyError, ValueError, TypeError):
+                    continue
+                if not (SOUTH <= lat <= NORTH and WEST <= lon <= EAST):
+                    continue
+                nom_items.append(
+                    {
+                        "id": str(item.get("place_id", f"{lat}-{lon}")),
+                        "name": item.get("name") or item.get("display_name", "").split(",")[0],
+                        "display_name": item.get("display_name", ""),
+                        "lat": lat,
+                        "lon": lon,
+                        "type": item.get("type", "place"),
+                    }
+                )
+            if cache is not None and nom_items:
+                try:
+                    cache.setex(cache_key, 3600, json.dumps(nom_items))
+                except RedisError:
+                    pass
+        except (httpx.HTTPError, ValueError) as error:
+            logger.warning("Nominatim geocoding failed: %s", error)
+            nom_items = []
+
+    for item in nom_items:
+        key = (round(item["lat"], 4), round(item["lon"], 4))
+        if key not in seen_keys:
+            seen_keys.add(key)
+            results.append(item)
+
+    return {"results": results[:10], "cached": False}
+
+
+@router.get("/traffic-config")
+def traffic_config():
+    """Report real traffic tile availability and active operational road blocks."""
+    has_tomtom = bool(os.environ.get("TOMTOM_API_KEY", "").strip())
+    return {
+        "live_flow_enabled": has_tomtom,
+        "provider": "tomtom" if has_tomtom else "postgis_operational",
+        "tile_url_template": "/api/gis/traffic-tiles/{z}/{x}/{y}.png" if has_tomtom else None,
+        "note": (
+            "Real-time TomTom vehicle flow tiles active."
+            if has_tomtom
+            else "No commercial traffic-flow API key configured; showing live PostGIS road closures, barricades, traffic grievances, and overlapping procession corridors."
+        ),
+    }
+
+
+@router.get("/traffic-tiles/{z}/{x}/{y}.png")
+async def proxy_traffic_tile(z: int, x: int, y: int):
+    api_key = os.environ.get("TOMTOM_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=404, detail="TOMTOM_API_KEY is not configured.")
+    from fastapi.responses import Response
+    url = f"https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png"
+    async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
+        resp = await client.get(url, params={"key": api_key})
+        resp.raise_for_status()
+        return Response(content=resp.content, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})

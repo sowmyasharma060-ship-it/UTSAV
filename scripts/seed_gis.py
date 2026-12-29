@@ -16,14 +16,33 @@ SEARCH_RADIUS_METERS = 20_000
 
 def fetch_osm_features(category: str, amenity: str) -> list[dict]:
     query = (
-        "[out:json];"
+        "[out:json][timeout:60];"
         f'nwr(around:{SEARCH_RADIUS_METERS},{CITY_LATITUDE},{CITY_LONGITUDE})'
         f'["amenity"="{amenity}"];'
         "out center tags;"
     )
-    response = requests.get(OVERPASS_URL, params={"data": query}, timeout=90)
-    response.raise_for_status()
-    elements = response.json()["elements"]
+    endpoints = [
+        OVERPASS_URL,
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    ]
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "ShivamoggaFestivalCommand/1.0 (civic-gis-seeder)",
+    }
+    last_error = None
+    for endpoint in endpoints:
+        try:
+            response = requests.post(endpoint, data={"data": query}, headers=headers, timeout=90)
+            response.raise_for_status()
+            elements = response.json()["elements"]
+            break
+        except Exception as err:
+            last_error = err
+            print(f"Warning: Overpass mirror {endpoint} failed for {amenity}: {err}")
+    else:
+        raise RuntimeError(f"All Overpass endpoints failed for {amenity}: {last_error}")
+
     features = []
     for element in elements:
         center = element.get("center", element)
@@ -82,21 +101,24 @@ def save_features(features: list[dict]) -> None:
 
 def main() -> None:
     hospitals = fetch_osm_features("hospital", "hospital")
+    schools = fetch_osm_features("school", "school")
     police = fetch_osm_features("police_station", "police")
     mosques = fetch_osm_features("mosque", "mosque")
     religious_sites = fetch_osm_features("religious_site", "place_of_worship")
     features_by_id = {
         feature["id"]: feature
-        for feature in hospitals + police + mosques + religious_sites
+        for feature in hospitals + schools + police + mosques + religious_sites
     }
     save_features(list(features_by_id.values()))
     print(
         json.dumps(
             {
                 "hospitals": len(hospitals),
+                "schools": len(schools),
                 "police_stations": len(police),
                 "mosques": len(mosques),
                 "sensitive_religious_sites": len(religious_sites),
+                "total_saved": len(features_by_id),
                 "synthetic_hazards": 0,
             }
         )

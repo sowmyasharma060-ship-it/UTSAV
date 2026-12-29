@@ -14,18 +14,32 @@ import boto3
 import psycopg
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from psycopg.types.json import Jsonb
 
+from auth import require_roles, require_user
 from geo_safety import check_sensitive_zones
 from gis import Coordinate
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/operations", tags=["field operations"])
+
+def _require_staff(user: dict = Depends(require_user)) -> dict:
+    return require_roles(user, ("admin", "officer"))
+
+
+router = APIRouter(
+    prefix="/api/operations",
+    tags=["field operations"],
+    dependencies=[Depends(_require_staff)],
+)
 emergency_router = APIRouter(prefix="/api", tags=["field operations"])
-procession_router = APIRouter(prefix="/api/processions", tags=["processions"])
+procession_router = APIRouter(
+    prefix="/api/processions",
+    tags=["processions"],
+    dependencies=[Depends(_require_staff)],
+)
 
 LOCAL_TIMEZONE = ZoneInfo("Asia/Kolkata")
 DEPARTMENTS = ("police", "electricity_mescom", "fire", "municipal")
@@ -1048,7 +1062,7 @@ def list_processions():
     }
 
 
-@emergency_router.get("/incidents")
+@emergency_router.get("/incidents", dependencies=[Depends(_require_staff)])
 def list_incidents():
     with _db_connection() as connection:
         rows = connection.execute(
@@ -1162,7 +1176,7 @@ async def create_sos(request: SOSRequest):
     }
 
 
-@emergency_router.post("/incidents/{incident_id}/dispatch")
+@emergency_router.post("/incidents/{incident_id}/dispatch", dependencies=[Depends(_require_staff)])
 async def dispatch_nearest_force(incident_id: str):
     with _db_connection() as connection:
         incident = connection.execute(
