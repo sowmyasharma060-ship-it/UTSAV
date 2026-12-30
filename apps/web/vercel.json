@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://your-api.up.railway.app/api/:path*"
+      "destination": "https://utsav-b96f.vercel.app/api/:path*"
     }
   ]
 }
