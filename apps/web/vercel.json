@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://utsav-b96f.vercel.app/api/:path*"
+      "destination": "https://utsav-1-7e6j.onrender.com/api/:path*"
     }
   ]
 }
